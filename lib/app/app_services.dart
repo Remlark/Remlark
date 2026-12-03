@@ -91,6 +91,8 @@ class AppServices {
     await hosts.load();
     await proxies.load();
     await agents.load();
+    // 提前读取本机运行环境安装状态（仅查本地文件、不联网），确保不进设置页直接打开 AI 助手也能获取模型列表
+    await Future.wait([for (final r in runtimes.all) r.loadLocal()]);
     await sync.load();
   }
 
@@ -117,6 +119,7 @@ class AppServices {
     AppLog.i('app', '退出：释放资源');
     sync.stop();
     updates.dispose();
+    agentOptions.dispose();
     await step('关闭会话', workspace.closeAll, const Duration(seconds: 3));
     await step('结束 dsh', DshAcpService.shared.shutdown, const Duration(seconds: 3));
     await step('结束 Codex', CodexAppServer.shared.shutdown, const Duration(seconds: 3));

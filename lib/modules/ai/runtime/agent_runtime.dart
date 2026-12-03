@@ -72,4 +72,7 @@ class AgentRuntimes {
 
   /// 所有运行环境
   Iterable<AgentRuntime> get all => _byKind.values;
+
+  /// Agent 类型与运行环境的对应关系
+  Iterable<MapEntry<AgentKind, AgentRuntime>> get entries => _byKind.entries;
 }

@@ -133,17 +133,29 @@ class CodexEnvironment {
     return '.login-${DateTime.now().millisecondsSinceEpoch.toRadixString(36)}-$random';
   }
 
-  static Future<CodexEnvironment>? _current;
+  static CodexEnvironment? _cached;
+  static Future<CodexEnvironment>? _loading;
 
   /// 测试时替换为临时目录
   @visibleForTesting
-  static set override(CodexEnvironment? env) => _current = env == null ? null : Future.value(env);
+  static set override(CodexEnvironment? env) {
+    _cached = env;
+    _loading = null;
+  }
 
-  /// 当前应用使用的目录布局（首次调用时解析应用数据目录，之后复用）
+  /// 当前应用使用的目录布局（首次成功解析后复用；解析失败时不缓存失败的 Future）
   static Future<CodexEnvironment> current() {
-    return _current ??= () async {
+    final cached = _cached;
+    if (cached != null) return Future.value(cached);
+    return _loading ??= _resolve();
+  }
+
+  static Future<CodexEnvironment> _resolve() async {
+    try {
       final data = await PlatformUtils.dataDir();
-      return CodexEnvironment(p.join(data.path, 'codex'), CodexPlatform.current());
-    }();
+      return _cached = CodexEnvironment(p.join(data.path, 'codex'), CodexPlatform.current());
+    } finally {
+      _loading = null;
+    }
   }
 }

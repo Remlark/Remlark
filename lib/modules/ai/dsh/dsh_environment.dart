@@ -143,17 +143,29 @@ class DshEnvironment {
     await File(patchFile).writeAsString(yaml.toString());
   }
 
-  static Future<DshEnvironment>? _current;
+  static DshEnvironment? _cached;
+  static Future<DshEnvironment>? _loading;
 
   /// 测试时替换为临时目录
   @visibleForTesting
-  static set override(DshEnvironment? env) => _current = env == null ? null : Future.value(env);
+  static set override(DshEnvironment? env) {
+    _cached = env;
+    _loading = null;
+  }
 
-  /// 当前应用使用的目录布局（首次调用时解析应用数据目录，之后复用）
+  /// 当前应用使用的目录布局（首次成功解析后复用；解析失败时不缓存失败的 Future）
   static Future<DshEnvironment> current() {
-    return _current ??= () async {
+    final cached = _cached;
+    if (cached != null) return Future.value(cached);
+    return _loading ??= _resolve();
+  }
+
+  static Future<DshEnvironment> _resolve() async {
+    try {
       final data = await PlatformUtils.dataDir();
-      return DshEnvironment(p.join(data.path, 'dsh'), DshPlatform.current());
-    }();
+      return _cached = DshEnvironment(p.join(data.path, 'dsh'), DshPlatform.current());
+    } finally {
+      _loading = null;
+    }
   }
 }

@@ -1033,3 +1033,11 @@ server/                     同步服务端（Dart shelf + drift/sqlite）
   - 远程系统需能识别：主机编辑中指定系统为 macOS、SSH 探测为 macOS，或主机名包含 mac / macos。
   - Windows / Linux 本机连接远程 macOS 时原先不改写，复制需按 Win+C/V（常被本机系统截走）；改为 Ctrl 与 Win 互换，Ctrl+C/V 即远程 ⌘C/⌘V，Win 键发送 Control。映射方式统一为 RdpModifierMap（none / metaAsCtrl / swapCtrlMeta），由 RdpScancode.modifierMap 按本机与远程系统选择。
   - 测试：P-05 覆盖三种映射方式与四种本机 / 远程组合及粘贴修饰键；macOS make test-platform 通过。Windows / Linux 本机连接 Mac 的映射为新增行为，需在对应系统执行 make test-platform 与 M-05。
+
+- [已完成] Step 150：修复未访问设置页时 AI 助手无法获取 Agent 模型列表
+  - 问题：应用启动（`AppServices.init`）未调用 `dsh` / `codex` 运行环境的 `loadLocal()`，只有打开设置页「AI Agent」或编辑框时才会读取本地安装状态；直接打开终端 AI 助手时 `runtime.installed` 为 `false`，`AgentOptionsController.supports` 返回 `false`，导致 `AgentModelSelector` 不加载模型列表且模型下拉不可点击。同时 `AgentOptionsController` 未监听运行环境状态变化，后装 / 升级 / 卸载运行环境不会自动通知聊天面板刷新或失效过时缓存。
+  - 修复：
+    - `AppServices.init` 启动时并行调用各运行环境的 `loadLocal()`（仅读本地文件、不联网），退出时释放 `agentOptions`。
+    - `AgentOptionsController` 监听 `AgentRuntimes.entries`：安装状态或版本变化时清理对应类型的过时缓存并通知界面（忽略纯下载进度更新）；新增 `runtimePending` 并在 `load()` 中兜底自动先执行 `loadLocal()`；`AgentModelSelector` 在运行环境待检测时同样触发 `load()`。
+    - `DshEnvironment.current()` 与 `CodexEnvironment.current()` 改为仅缓存成功解析的实例，解析失败时不缓存失败的 `Future`（避免测试跨 Zone 复用失败 Future 或异常后无法恢复）。
+  - 验证：新增 `test/agent_options_test.dart`（5 项，覆盖未进设置页直接加载、运行环境后装 / 升级 / 卸载、`AgentModelSelector` 自动拉取与弹窗、`AppServices.init` 启动检测）；全部 38 项 AI 相关测试、`test/layout_overflow_test.dart`（中英文）与 `flutter analyze` 全部通过。本次为共用 Dart 逻辑，无平台分支、无界面文案改动。

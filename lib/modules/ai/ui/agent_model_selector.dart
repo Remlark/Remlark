@@ -45,8 +45,9 @@ class AgentModelSelector extends StatelessWidget {
   Widget build(BuildContext context) {
     final options = context.watch<AgentOptionsController>();
     final supported = options.supports(agent);
+    final pending = options.runtimePending(agent);
     final opts = options.of(agent.uuid);
-    if (supported && opts == null && !options.loading(agent.uuid) && options.error(agent.uuid) == null) {
+    if ((supported || pending) && opts == null && !options.loading(agent.uuid) && options.error(agent.uuid) == null) {
       WidgetsBinding.instance.addPostFrameCallback((_) => options.load(agent));
     }
     final model = opts?.modelFor(agent.model);
