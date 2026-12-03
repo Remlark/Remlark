@@ -37,6 +37,9 @@ class _FakeRuntime extends ChangeNotifier implements AgentRuntime {
   int loadLocalCalls = 0;
   int loadOptionsCalls = 0;
 
+  /// 每次 loadOptions 传入的 force 参数
+  final forceFlags = <bool>[];
+
   @override
   String get displayName => 'Fake';
 
@@ -120,6 +123,7 @@ class _FakeRuntime extends ChangeNotifier implements AgentRuntime {
   @override
   Future<AgentOptions> loadOptions(AgentSettings settings, {bool force = false}) async {
     loadOptionsCalls++;
+    forceFlags.add(force);
     return options;
   }
 }
@@ -178,12 +182,20 @@ void main() {
 
     await controller.load(agent);
     expect(controller.of('d1')?.models.map((m) => m.id), ['v1']);
+    // 新装（版本从无到有）后的首次读取同样强制刷新
+    expect(runtime.forceFlags.last, isTrue);
 
     // 升级版本后自动清理旧缓存，下次读取新模型
     runtime.upgradeTo('2.0.0', const AgentOptions([AgentModelOption(id: 'v2', label: 'V2')]));
     expect(controller.of('d1'), isNull);
     await controller.load(agent);
     expect(controller.of('d1')?.models.map((m) => m.id), ['v2']);
+    // 版本变化后的首次读取绕过运行环境自身缓存
+    expect(runtime.forceFlags.last, isTrue);
+    // 强制刷新只做一次：之后手动清缓存再读取恢复普通读取
+    controller.forget('d1');
+    await controller.load(agent);
+    expect(runtime.forceFlags.last, isFalse);
 
     // 卸载后不再支持并清理缓存
     await runtime.uninstall();

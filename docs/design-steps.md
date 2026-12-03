@@ -1041,3 +1041,10 @@ server/                     同步服务端（Dart shelf + drift/sqlite）
     - `AgentOptionsController` 监听 `AgentRuntimes.entries`：安装状态或版本变化时清理对应类型的过时缓存并通知界面（忽略纯下载进度更新）；新增 `runtimePending` 并在 `load()` 中兜底自动先执行 `loadLocal()`；`AgentModelSelector` 在运行环境待检测时同样触发 `load()`。
     - `DshEnvironment.current()` 与 `CodexEnvironment.current()` 改为仅缓存成功解析的实例，解析失败时不缓存失败的 `Future`（避免测试跨 Zone 复用失败 Future 或异常后无法恢复）。
   - 验证：新增 `test/agent_options_test.dart`（5 项，覆盖未进设置页直接加载、运行环境后装 / 升级 / 卸载、`AgentModelSelector` 自动拉取与弹窗、`AppServices.init` 启动检测）；全部 38 项 AI 相关测试、`test/layout_overflow_test.dart`（中英文）与 `flutter analyze` 全部通过。本次为共用 Dart 逻辑，无平台分支、无界面文案改动。
+
+- [已完成] Step 151：Agent 模型列表缓存失效与退出释放顺序修正（Step 150 后续）
+  - 问题 1：运行环境升级时，`beforeReplace` 先结束旧进程并清空 `DshAcpService` 的可选项缓存，但版本号要等安装完成才更新；这期间若有 Agent 触发读取，运行环境会缓存半新半旧的可选项，升级完成后控制器以 `force: false` 重读又拿到这份旧数据。
+  - 修复 1：`AgentOptionsController` 在运行环境版本变化（新装 / 升级 / 卸载）时把对应 Agent 记入 `_forceNext`，下一次读取以 `force: true` 绕过运行环境自身缓存，成功写入后移除，只强制一次。
+  - 问题 2：`AppServices.shutdown` 在关闭会话前就释放了 `agentOptions`，关闭会话引起界面重建并首次订阅该控制器时，debug 模式下触发 used after dispose 断言。
+  - 修复 2：改为关闭会话之后再释放 `agentOptions`。
+  - 验证：`test/agent_options_test.dart` 增加 force 参数断言（新装、升级后首次强制读取，之后恢复普通读取）；AI 相关测试、`test/layout_overflow_test.dart` 与 `flutter analyze` 全部通过。共用 Dart 逻辑，无平台分支、无界面文案改动。

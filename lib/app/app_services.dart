@@ -119,8 +119,9 @@ class AppServices {
     AppLog.i('app', '退出：释放资源');
     sync.stop();
     updates.dispose();
-    agentOptions.dispose();
     await step('关闭会话', workspace.closeAll, const Duration(seconds: 3));
+    // 会话关闭后再释放：关闭会话可能触发界面重建并订阅该控制器，提前释放会触发 used after dispose
+    agentOptions.dispose();
     await step('结束 dsh', DshAcpService.shared.shutdown, const Duration(seconds: 3));
     await step('结束 Codex', CodexAppServer.shared.shutdown, const Duration(seconds: 3));
     await step('关闭数据库', db.close, const Duration(seconds: 3));

@@ -23,6 +23,8 @@ class AgentOptionsController extends ChangeNotifier {
   final _loading = <String>{};
   final _kinds = <String, AgentKind>{};
   final _generations = <String, int>{};
+  // 运行环境版本变化后需要绕过运行环境自身缓存（如 DshAcpService 的可选项缓存）重新读取的 Agent
+  final _forceNext = <String>{};
   final _runtimeState = <AgentKind, (bool, String?)>{};
   final _runtimeListeners = <AgentRuntime, VoidCallback>{};
   bool _disposed = false;
@@ -69,10 +71,12 @@ class AgentOptionsController extends ChangeNotifier {
       if (needsCheck) await runtime.loadLocal();
       if (!supports(a) || (!force && _options.containsKey(a.uuid))) return;
       gen = _generations[a.uuid] ?? 0;
-      final result = await _read(a, force);
+      // 版本变化后的首次读取强制刷新，避免升级过程中运行环境缓存了旧版本的可选项
+      final result = await _read(a, force || _forceNext.contains(a.uuid));
       // 读取期间若缓存被清空或运行环境已卸载，丢弃过时结果
       if ((_generations[a.uuid] ?? 0) == gen && supports(a)) {
         _options[a.uuid] = result;
+        _forceNext.remove(a.uuid);
       }
     } catch (e) {
       if (gen == null || (_generations[a.uuid] ?? 0) == gen) _errors[a.uuid] = '$e';
@@ -98,6 +102,7 @@ class AgentOptionsController extends ChangeNotifier {
         _generations[uuid] = (_generations[uuid] ?? 0) + 1;
         _options.remove(uuid);
         _errors.remove(uuid);
+        _forceNext.add(uuid);
       }
     }
     _notify();
